@@ -1,36 +1,65 @@
-#include <iostream>
 #include <sstream>
 #include <Windows.h>
 
+// stb only takes char* paths. With *_WINDOWS_UTF8 it treats them as UTF-8 and
+// opens them with the wide API; otherwise non-ANSI file names fail to open.
 #define STBI_ONLY_JPEG
+#define STBI_WINDOWS_UTF8
 #define STB_IMAGE_IMPLEMENTATION
-#include "stb_image.h"
+#define STBIW_WINDOWS_UTF8
 #define STB_IMAGE_WRITE_IMPLEMENTATION
+// stb's own code triggers C4100 and C4996 at /W4.
+#pragma warning(push)
+#pragma warning(disable : 4100 4996)
+#include "stb_image.h"
 #include "stb_image_write.h"
+#pragma warning(pop)
 
 #include "wazzapp.h"
 #include "wazzapp_.h"
 
 namespace wazzapp
 {
-    void show_message(const char *title, const char *message)
+    void show_message(const std::wstring &title, const std::wstring &message)
     {
-        if(is_console())
+        if (is_console())
         {
             return;
         }
-        ::MessageBox(nullptr, message, title, MB_OK | MB_ICONINFORMATION);
+        ::MessageBoxW(nullptr, message.c_str(), title.c_str(), MB_OK | MB_ICONINFORMATION);
+    }
+
+    void print(const std::wstring &text)
+    {
+        HANDLE out = ::GetStdHandle(STD_OUTPUT_HANDLE);
+        if (out == nullptr || out == INVALID_HANDLE_VALUE)
+        {
+            return;
+        }
+
+        DWORD written = 0;
+        DWORD mode = 0;
+        // WriteConsoleW fails when output is redirected to a file or pipe; write UTF-8 there.
+        if (::GetConsoleMode(out, &mode))
+        {
+            ::WriteConsoleW(out, text.c_str(), static_cast<DWORD>(text.size()), &written, nullptr);
+        }
+        else
+        {
+            std::string utf8 = to_utf8(text);
+            ::WriteFile(out, utf8.data(), static_cast<DWORD>(utf8.size()), &written, nullptr);
+        }
     }
 
     void print_help()
     {
-        std::cout << "Wazzap - Fix WhatsApp JPEG images for Photoshop\n\n";
-        std::cout << "Usage:\n";
-        std::cout << "\tWazzapp im1.jpg [im2.jpeg ...]\n";
-        std::cout << "\tWazzapp directory";
+        print(L"Wazzapp - Fix WhatsApp JPEG images for Photoshop\n\n"
+              L"Usage:\n"
+              L"\tWazzapp im1.jpg [im2.jpeg ...]\n"
+              L"\tWazzapp directory\n");
     }
 
-    std::string convert_all(int argc, char *argv[])
+    std::wstring convert_all(int argc, wchar_t *argv[])
     {
         converted_info ci{};
         if (argc == 1 && is_dir(argv[0]))
@@ -42,12 +71,24 @@ namespace wazzapp
             ci = convert_files(argc, argv);
         }
 
-
-        std::ostringstream oss;
-        oss << "Converted " << ci.converted << "/" << ci.total << " files";
+        std::wostringstream oss;
+        oss << L"Converted " << ci.converted << L"/" << ci.total << L" files";
         auto message = oss.str();
-        std::cout << message << std::endl;
+        print(message + L"\n");
         return message;
+    }
+
+    std::string to_utf8(const std::wstring &text)
+    {
+        if (text.empty())
+        {
+            return {};
+        }
+        int length = static_cast<int>(text.size());
+        int size = ::WideCharToMultiByte(CP_UTF8, 0, text.c_str(), length, nullptr, 0, nullptr, nullptr);
+        std::string result(static_cast<size_t>(size), '\0');
+        ::WideCharToMultiByte(CP_UTF8, 0, text.c_str(), length, result.data(), size, nullptr, nullptr);
+        return result;
     }
 
     bool is_dir(const std::filesystem::path &path)
@@ -62,22 +103,21 @@ namespace wazzapp
 
     int convert_single_file(const std::filesystem::path &path)
     {
-        auto path_str = path.string();
-        auto path_ch = path_str.c_str();
-
-        if (is_jpeg(path_ch) == false)
+        if (is_jpeg(path) == false)
         {
             return 0;
         }
 
+        std::string name = to_utf8(path.wstring());
+
         int width, height, channels;
-        auto img = stbi_load(path_ch, &width, &height, &channels, 0);
+        auto img = stbi_load(name.c_str(), &width, &height, &channels, 0);
         if (img == nullptr)
         {
             return 0;
         }
 
-        auto success = stbi_write_jpg(path_ch, width, height, channels, img, 100);
+        auto success = stbi_write_jpg(name.c_str(), width, height, channels, img, 100);
 
         stbi_image_free(img);
 
@@ -99,10 +139,10 @@ namespace wazzapp
         return ci;
     }
 
-    converted_info convert_files(int argc, char *argv[])
+    converted_info convert_files(int argc, wchar_t *argv[])
     {
         converted_info ci{};
-        for (std::size_t i{}; i < argc; i++)
+        for (int i = 0; i < argc; i++)
         {
             if (is_file(argv[i]))
             {
@@ -114,16 +154,16 @@ namespace wazzapp
         return ci;
     }
 
-    bool is_jpeg(const char *path_ch)
+    bool is_jpeg(const std::filesystem::path &path)
     {
+        std::string name = to_utf8(path.wstring());
         int width, height, channels;
-        return stbi_info(path_ch, &width, &height, &channels);
+        return stbi_info(name.c_str(), &width, &height, &channels);
     }
 
     bool is_console()
     {
         DWORD processList[1];
         return GetConsoleProcessList(processList, 1) > 1;
-        // return GetConsoleWindow() != nullptr;
     }
 }

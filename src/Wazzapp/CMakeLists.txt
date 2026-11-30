@@ -21,3 +21,14 @@ endif()
 
 
 target_link_libraries(Wazzapp PUBLIC wazzapp_lib)
+
+if(WIN32)
+    # NOMINMAX: <Windows.h> otherwise defines min/max macros that break std::min/std::max.
+    target_compile_definitions(wazzapp_lib PUBLIC UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+endif()
+
+if(MSVC)
+    set(WAZZAPP_MSVC_OPTIONS /W4 /permissive- /utf-8)
+    target_compile_options(wazzapp_lib PRIVATE ${WAZZAPP_MSVC_OPTIONS})
+    target_compile_options(Wazzapp PRIVATE ${WAZZAPP_MSVC_OPTIONS})
+endif()
