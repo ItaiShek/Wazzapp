@@ -1,4 +1,3 @@
-#include <fstream>
 #include <sstream>
 #include <Windows.h>
 
@@ -250,46 +249,252 @@ namespace wazzapp
         return std::filesystem::exists(path) && std::filesystem::is_regular_file(path);
     }
 
-    bool read_file(const std::filesystem::path &path, std::vector<std::uint8_t> &data)
+    namespace
     {
-        std::ifstream file(path, std::ios::binary);
-        if (!file)
+        // Right after a download, the browser, antivirus or Explorer's thumbnail
+        // generator often still has the file open for a moment.
+        constexpr int max_attempts = 5;
+        constexpr DWORD retry_delay_ms = 250;
+
+        constexpr std::uint64_t max_file_size = 256ull * 1024 * 1024;
+
+        class file_handle
         {
-            return false;
+        public:
+            explicit file_handle(HANDLE handle) : handle_(handle) {}
+            ~file_handle() { close(); }
+            file_handle(const file_handle &) = delete;
+            file_handle &operator=(const file_handle &) = delete;
+
+            HANDLE get() const { return handle_; }
+            bool is_open() const { return handle_ != INVALID_HANDLE_VALUE; }
+            void close()
+            {
+                if (is_open())
+                {
+                    ::CloseHandle(handle_);
+                    handle_ = INVALID_HANDLE_VALUE;
+                }
+            }
+
+        private:
+            HANDLE handle_;
+        };
+
+        bool is_in_use_error(DWORD error)
+        {
+            return error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION ||
+                   error == ERROR_UNABLE_TO_REMOVE_REPLACED;
         }
-        data.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
-        return !file.bad();
+
+        std::wstring describe_error(DWORD error)
+        {
+            if (is_in_use_error(error))
+            {
+                return L"the file is in use by another program";
+            }
+            switch (error)
+            {
+            case ERROR_ACCESS_DENIED:
+                return L"access denied";
+            case ERROR_FILE_NOT_FOUND:
+            case ERROR_PATH_NOT_FOUND:
+                return L"the file was not found";
+            case ERROR_DISK_FULL:
+            case ERROR_HANDLE_DISK_FULL:
+                return L"the disk is full";
+            default:
+                break;
+            }
+
+            wchar_t *buffer = nullptr;
+            DWORD length = ::FormatMessageW(
+                FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                nullptr, error, 0, reinterpret_cast<wchar_t *>(&buffer), 0, nullptr);
+            if (length == 0)
+            {
+                return L"Windows error " + std::to_wstring(error);
+            }
+            std::wstring text(buffer, length);
+            ::LocalFree(buffer);
+            while (!text.empty() && (text.back() == L'\n' || text.back() == L'\r' || text.back() == L'.'))
+            {
+                text.pop_back();
+            }
+            return text;
+        }
+
+        HANDLE open_with_retry(const std::filesystem::path &path, DWORD access, DWORD share)
+        {
+            HANDLE handle = INVALID_HANDLE_VALUE;
+            for (int attempt = 1; attempt <= max_attempts; attempt++)
+            {
+                handle = ::CreateFileW(path.c_str(), access, share, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+                if (handle != INVALID_HANDLE_VALUE || !is_in_use_error(::GetLastError()) || attempt == max_attempts)
+                {
+                    break;
+                }
+                ::Sleep(retry_delay_ms);
+            }
+            return handle;
+        }
+
+        std::wstring write_temp_file(const std::filesystem::path &temp_path, const std::vector<std::uint8_t> &data)
+        {
+            file_handle file(::CreateFileW(temp_path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                                           FILE_ATTRIBUTE_NORMAL, nullptr));
+            if (!file.is_open())
+            {
+                return describe_error(::GetLastError());
+            }
+
+            DWORD written = 0;
+            if (!::WriteFile(file.get(), data.data(), static_cast<DWORD>(data.size()), &written, nullptr))
+            {
+                return describe_error(::GetLastError());
+            }
+            if (written != data.size())
+            {
+                return L"the fixed file could not be written completely";
+            }
+            // The data must be on disk before the original is replaced, or a power
+            // loss right after the replace could leave an empty file.
+            if (!::FlushFileBuffers(file.get()))
+            {
+                return describe_error(::GetLastError());
+            }
+            return {};
+        }
+
+        // Must run after ReplaceFileW: it takes the modified time from the new
+        // file, and copying the original's alternate data streams (such as
+        // Zone.Identifier) changes the times again.
+        std::wstring restore_file_times(const std::filesystem::path &path, const file_info &info)
+        {
+            file_handle file(open_with_retry(path, FILE_WRITE_ATTRIBUTES,
+                                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE));
+            if (!file.is_open() || !::SetFileTime(file.get(), &info.created, &info.accessed, &info.written))
+            {
+                return L"the image was fixed, but its original dates could not be restored (" +
+                       describe_error(::GetLastError()) + L")";
+            }
+            return {};
+        }
+
+        // ERROR_UNABLE_TO_MOVE_REPLACEMENT means the original is already gone but the
+        // temporary file couldn't take its name. The temporary file now holds the
+        // only copy of the image, so it must not be deleted.
+        std::wstring finish_interrupted_replace(const std::filesystem::path &path, const std::filesystem::path &temp_path)
+        {
+            if (::MoveFileExW(temp_path.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            {
+                return {};
+            }
+            return L"the fixed image was saved as \"" + temp_path.filename().wstring() +
+                   L"\" but could not be renamed back";
+        }
     }
 
-    bool write_file(const std::filesystem::path &path, const std::vector<std::uint8_t> &data)
+    std::wstring read_file(const std::filesystem::path &path, std::vector<std::uint8_t> &data, file_info &info)
     {
-        std::ofstream file(path, std::ios::binary | std::ios::trunc);
-        if (!file)
+        file_handle file(open_with_retry(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE));
+        if (!file.is_open())
         {
-            return false;
+            return describe_error(::GetLastError());
         }
-        file.write(reinterpret_cast<const char *>(data.data()), static_cast<std::streamsize>(data.size()));
-        return file.good();
+
+        // Taken before reading, because reading can update the last-access time.
+        BY_HANDLE_FILE_INFORMATION details{};
+        if (!::GetFileInformationByHandle(file.get(), &details))
+        {
+            return describe_error(::GetLastError());
+        }
+        info.attributes = details.dwFileAttributes;
+        info.created = details.ftCreationTime;
+        info.accessed = details.ftLastAccessTime;
+        info.written = details.ftLastWriteTime;
+
+        std::uint64_t size = (std::uint64_t{details.nFileSizeHigh} << 32) | details.nFileSizeLow;
+        if (size > max_file_size)
+        {
+            return L"the file is too large";
+        }
+
+        data.resize(static_cast<std::size_t>(size));
+        DWORD read = 0;
+        if (!::ReadFile(file.get(), data.data(), static_cast<DWORD>(size), &read, nullptr))
+        {
+            return describe_error(::GetLastError());
+        }
+        if (read != size)
+        {
+            return L"the file could not be read completely";
+        }
+        return {};
+    }
+
+    // The original is never written to directly. If anything fails before the
+    // final ReplaceFileW, the original is still untouched.
+    std::wstring replace_file_contents(const std::filesystem::path &path, const std::vector<std::uint8_t> &data,
+                                       const file_info &info)
+    {
+        std::filesystem::path temp_path = path;
+        temp_path += L".wazzapp-tmp";
+
+        std::wstring error = write_temp_file(temp_path, data);
+        if (!error.empty())
+        {
+            ::DeleteFileW(temp_path.c_str());
+            return error;
+        }
+
+        // ReplaceFileW (unlike a plain rename) keeps the original's attributes,
+        // permissions and alternate data streams, such as the "downloaded from
+        // the internet" mark.
+        for (int attempt = 1;; attempt++)
+        {
+            if (::ReplaceFileW(path.c_str(), temp_path.c_str(), nullptr, 0, nullptr, nullptr))
+            {
+                return restore_file_times(path, info);
+            }
+            DWORD replace_error = ::GetLastError();
+            if (replace_error == ERROR_UNABLE_TO_MOVE_REPLACEMENT)
+            {
+                error = finish_interrupted_replace(path, temp_path);
+                return error.empty() ? restore_file_times(path, info) : error;
+            }
+            if (!is_in_use_error(replace_error) || attempt == max_attempts)
+            {
+                ::DeleteFileW(temp_path.c_str());
+                return describe_error(replace_error);
+            }
+            ::Sleep(retry_delay_ms);
+        }
     }
 
     int convert_single_file(const std::filesystem::path &path)
     {
         std::vector<std::uint8_t> data;
-        if (!read_file(path, data))
+        file_info info;
+        if (!read_file(path, data, info).empty())
         {
             return 0;
         }
 
         fix_result result = fix_jpeg(data);
-        switch (result.status)
+        if (result.status == fix_status::already_ok)
         {
-        case fix_status::already_ok:
             return 1;
-        case fix_status::needs_fix:
-            return write_file(path, result.output) ? 1 : 0;
-        default:
+        }
+        if (result.status != fix_status::needs_fix)
+        {
             return 0;
         }
+        if (info.attributes & FILE_ATTRIBUTE_READONLY)
+        {
+            return 0;
+        }
+        return replace_file_contents(path, result.output, info).empty() ? 1 : 0;
     }
 
     converted_info convert_dir(const std::filesystem::path &path)

@@ -9,7 +9,6 @@ project(Wazzapp
 # source
 add_library(wazzapp_lib STATIC "src/wazzapp/wazzapp.cpp")
 target_include_directories(wazzapp_lib PUBLIC "include/wazzapp/")
-target_include_directories(wazzapp_lib PRIVATE "extern/stb/")
 target_include_directories(wazzapp_lib PRIVATE "src/wazzapp/")
 target_compile_features(wazzapp_lib PUBLIC cxx_std_17)
 
@@ -28,7 +27,7 @@ if(WIN32)
 endif()
 
 if(MSVC)
-    set(WAZZAPP_MSVC_OPTIONS /W4 /permissive- /utf-8)
+    set(WAZZAPP_MSVC_OPTIONS /W4 /WX /permissive- /utf-8)
     target_compile_options(wazzapp_lib PRIVATE ${WAZZAPP_MSVC_OPTIONS})
     target_compile_options(Wazzapp PRIVATE ${WAZZAPP_MSVC_OPTIONS})
 endif()
