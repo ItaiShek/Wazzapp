@@ -86,3 +86,46 @@ Type: files; Name: "{usersendto}\Wazzapp (fix WhatsApp jpeg images for Photoshop
 
 [Icons]
 Name: "{usersendto}\Wazzapp"; Filename: "{app}\Wazzapp.exe"; IconFilename: "{app}\Wazzapp.exe"; Comment: "Fix WhatsApp JPEG images for Photoshop"
+
+[Code]
+// 1.0.x installed for all users (Program Files, HKLM). This per-user setup doesn't see that
+// install as a previous version, so it would stay next to the new one unless removed here.
+const
+  OldUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{5C6C9609-4F6D-467C-8B0B-02A4748007BA}_is1';
+
+function FindOldUninstaller(var UninstallString: String): Boolean;
+begin
+  Result := RegQueryStringValue(HKLM64, OldUninstallKey, 'UninstallString', UninstallString) or
+            RegQueryStringValue(HKLM32, OldUninstallKey, 'UninstallString', UninstallString);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  UninstallString: String;
+  ErrorCode, Waited: Integer;
+begin
+  Result := '';
+  if not FindOldUninstaller(UninstallString) then
+    Exit;
+
+  if not WizardSilent then
+    MsgBox('An older version of Wazzapp, installed for all users, was found. It will be removed first.' + #13#10#13#10 +
+           'Windows will ask for permission to do this.', mbInformation, MB_OK);
+
+  // ShellExec, not Exec: the old uninstaller needs admin rights, and only ShellExec can show the UAC prompt.
+  if ShellExec('', RemoveQuotes(UninstallString), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '',
+               SW_SHOWNORMAL, ewWaitUntilTerminated, ErrorCode) then
+  begin
+    // The uninstaller may hand off to a copy of itself and return early.
+    Waited := 0;
+    while FindOldUninstaller(UninstallString) and (Waited < 30000) do
+    begin
+      Sleep(500);
+      Waited := Waited + 500;
+    end;
+  end;
+
+  if FindOldUninstaller(UninstallString) then
+    Result := 'The older version of Wazzapp could not be removed.' + #13#10#13#10 +
+              'Uninstall Wazzapp from Settings > Apps, then run this setup again.';
+end;
