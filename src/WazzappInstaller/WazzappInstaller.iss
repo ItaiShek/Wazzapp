@@ -45,15 +45,44 @@ FinishedLabel=Setup has finished installing [name] on your computer.%n%nTo use i
 Source: "{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Registry]
-; Right-click ON a folder
-Root: HKCU; Subkey: "Software\Classes\Folder\shell\OpenWithWazzapp"; ValueType: string; ValueName: ""; ValueData: "Fix all jpeg images in the directory with Wazzapp"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Folder\shell\OpenWithWazzapp"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Wazzapp.exe"""
-Root: HKCU; Subkey: "Software\Classes\Folder\shell\OpenWithWazzapp\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Wazzapp.exe"" ""%1"""
+; Keys used by 1.0.x. Folder\shell also matched virtual folders (Libraries, This PC), which have no path.
+Root: HKCU; Subkey: "Software\Classes\Folder\shell\OpenWithWazzapp"; ValueType: none; Flags: deletekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\OpenWithWazzapp"; ValueType: none; Flags: deletekey uninsdeletekey
 
-; Right-click INSIDE a folder (background)
-Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\OpenWithWazzapp"; ValueType: string; ValueName: ""; ValueData: "Fix all jpeg images in the directory with Wazzapp"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\OpenWithWazzapp"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Wazzapp.exe"""
-Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\OpenWithWazzapp\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Wazzapp.exe"" ""%V"""
+; One "Wazzapp" submenu each for: right-click ON a folder, ON a drive, INSIDE a folder or drive (background).
+; SubCommands="" turns the entry into a submenu of its shell\ subkeys, shown in name order.
+; deletekey on the first line rewrites the key from scratch, so subcommands removed later don't linger.
+
+; Right-click ON a folder
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\Wazzapp"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Wazzapp"; Flags: deletekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\Wazzapp"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Wazzapp.exe"""
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\Wazzapp"; ValueType: string; ValueName: "SubCommands"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\Wazzapp\shell\1_ThisFolder"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Fix images in this folder only"
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\Wazzapp\shell\1_ThisFolder\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Wazzapp.exe"" --depth 0 -- ""%1"""
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\Wazzapp\shell\2_Subfolders"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Fix images including subfolders"
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\Wazzapp\shell\2_Subfolders\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Wazzapp.exe"" -- ""%1"""
+
+; Right-click ON a drive
+Root: HKCU; Subkey: "Software\Classes\Drive\shell\Wazzapp"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Wazzapp"; Flags: deletekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Drive\shell\Wazzapp"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Wazzapp.exe"""
+Root: HKCU; Subkey: "Software\Classes\Drive\shell\Wazzapp"; ValueType: string; ValueName: "SubCommands"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Drive\shell\Wazzapp\shell\1_ThisFolder"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Fix images in this folder only"
+Root: HKCU; Subkey: "Software\Classes\Drive\shell\Wazzapp\shell\1_ThisFolder\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Wazzapp.exe"" --depth 0 -- ""%1"""
+Root: HKCU; Subkey: "Software\Classes\Drive\shell\Wazzapp\shell\2_Subfolders"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Fix images including subfolders"
+Root: HKCU; Subkey: "Software\Classes\Drive\shell\Wazzapp\shell\2_Subfolders\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Wazzapp.exe"" -- ""%1"""
+
+; Right-click INSIDE a folder or drive
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\Wazzapp"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Wazzapp"; Flags: deletekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\Wazzapp"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Wazzapp.exe"""
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\Wazzapp"; ValueType: string; ValueName: "SubCommands"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\Wazzapp\shell\1_ThisFolder"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Fix images in this folder only"
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\Wazzapp\shell\1_ThisFolder\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Wazzapp.exe"" --depth 0 -- ""%V"""
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\Wazzapp\shell\2_Subfolders"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Fix images including subfolders"
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\Wazzapp\shell\2_Subfolders\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Wazzapp.exe"" -- ""%V"""
+
+[InstallDelete]
+; Send To shortcut name used by 1.0.x
+Type: files; Name: "{usersendto}\Wazzapp (fix WhatsApp jpeg images for Photoshop).lnk"
 
 [Icons]
-Name: "{usersendto}\Wazzapp (fix WhatsApp jpeg images for Photoshop)"; Filename: "{app}\Wazzapp.exe"; IconFilename: "{app}\Wazzapp.exe"
+Name: "{usersendto}\Wazzapp"; Filename: "{app}\Wazzapp.exe"; IconFilename: "{app}\Wazzapp.exe"; Comment: "Fix WhatsApp JPEG images for Photoshop"
