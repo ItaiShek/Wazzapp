@@ -26,14 +26,24 @@ Wazzapp fixes these images **losslessly**: the picture, its quality and its meta
 ## Installation
 
 ### Windows:
-[Installer](https://github.com/ItaiShek/Wazzapp/releases/latest/download/WazzappInstaller.exe) (The installer will add Wazzapp to the context menu)
+[Installer](https://github.com/ItaiShek/Wazzapp/releases/latest/download/WazzappInstaller.exe): adds Wazzapp to the right-click menu and to **Send To**. It installs for your user only and doesn't need administrator rights. If an older version (1.0.x) is installed, it's removed first; Windows asks for permission once.
 
-[Portable](https://github.com/ItaiShek/Wazzapp/releases/latest/download/Wazzapp.exe)
+[Portable](https://github.com/ItaiShek/Wazzapp/releases/latest/download/Wazzapp.exe): just the program, for use from a terminal.
+
+To uninstall, remove Wazzapp in **Settings → Apps**. This also removes the menu entries and the Send To shortcut.
 
 
 ## Usage
 ### Context menu
-Right click inside or on a folder to fix the images in it, or select files and use **Send To → Wazzapp**.
+Right-click a folder or a drive, or the empty space inside a folder, and choose **Wazzapp**:
+
+* **Fix images in this folder only**
+* **Fix images including subfolders**
+
+To fix particular images, select them and choose **Send To → Wazzapp**. (Folders sent this way are fixed including their subfolders.)
+
+On Windows 11, these entries are under **Show more options**.
+
 When it's done, a message box shows how many images were fixed and lists any files that failed, with the reason.
 
 ![Context menu](images/Demo.gif "Windows context menu")
@@ -98,6 +108,12 @@ cmake -S src/Wazzapp -B src/Wazzapp/build
 cmake --build src/Wazzapp/build --config Release
 ```
 The executable is created at `src/Wazzapp/build/Release/Wazzapp.exe`. Wazzapp has no third-party dependencies.
+
+The installer is built with [Inno Setup 7](https://jrsoftware.org/isinfo.php) from `src/WazzappInstaller/WazzappInstaller.iss`. It reads its version from the built exe, so build Release first. To build everything for a release in one step (Release exe, tests if present, installer):
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\release.ps1
+```
+The version number is set in one place: `project(... VERSION x.y.z)` in `src/Wazzapp/CMakeLists.txt`.
 
 
 ## Todo
