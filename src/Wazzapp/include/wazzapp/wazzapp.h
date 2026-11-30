@@ -18,8 +18,15 @@ namespace wazzapp
     std::wstring parse_arguments(int argc, wchar_t *argv[], options &result);
     std::wstring help_text();
 
-    void show_message(const std::wstring &title, const std::wstring &message);
+    struct run_report
+    {
+        std::wstring console_text; // every file
+        std::wstring dialog_text;  // summary and a limited list of failures
+        bool any_failed = false;
+    };
+
+    void show_message(const std::wstring &title, const std::wstring &message, bool is_warning = false);
     void print(const std::wstring &text);
-    std::wstring convert_all(const options &opts);
+    run_report convert_all(const options &opts);
     bool is_console();
 }

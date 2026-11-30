@@ -22,10 +22,10 @@ namespace
         return result;
     }
 
-    void report(const std::wstring &title, const std::wstring &message)
+    void report(const std::wstring &title, const std::wstring &message, bool is_warning = false)
     {
         wazzapp::print(message + L"\n");
-        wazzapp::show_message(title, message);
+        wazzapp::show_message(title, message, is_warning);
     }
 }
 
@@ -47,20 +47,20 @@ int wmain(int argc, wchar_t *argv[])
     }
     if (!error.empty())
     {
-        report(app_title, L"Error: " + error + L"\n\n" + wazzapp::help_text());
+        report(app_title, L"Error: " + error + L"\n\n" + wazzapp::help_text(), true);
         return 2;
     }
 
     try
     {
-        auto message = wazzapp::convert_all(options);
-        wazzapp::show_message(L"Wazzapp - Finished", message);
+        wazzapp::run_report result = wazzapp::convert_all(options);
+        wazzapp::print(result.console_text);
+        wazzapp::show_message(L"Wazzapp - Finished", result.dialog_text, result.any_failed);
+        return result.any_failed ? 1 : 0;
     }
     catch (const std::exception &e)
     {
-        report(L"Wazzapp - Error", L"Unexpected error: " + widen(e.what()));
+        report(L"Wazzapp - Error", L"Unexpected error: " + widen(e.what()), true);
         return 1;
     }
-
-    return 0;
 }

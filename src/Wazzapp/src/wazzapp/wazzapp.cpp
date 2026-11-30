@@ -1,4 +1,3 @@
-#include <sstream>
 #include <Windows.h>
 
 #include "wazzapp.h"
@@ -168,13 +167,14 @@ namespace wazzapp
         return fix_result{fix_status::needs_fix, std::move(out), {}};
     }
 
-    void show_message(const std::wstring &title, const std::wstring &message)
+    void show_message(const std::wstring &title, const std::wstring &message, bool is_warning)
     {
         if (is_console())
         {
             return;
         }
-        ::MessageBoxW(nullptr, message.c_str(), title.c_str(), MB_OK | MB_ICONINFORMATION);
+        UINT icon = is_warning ? MB_ICONWARNING : MB_ICONINFORMATION;
+        ::MessageBoxW(nullptr, message.c_str(), title.c_str(), MB_OK | icon);
     }
 
     void print(const std::wstring &text)
@@ -197,23 +197,6 @@ namespace wazzapp
             std::string utf8 = to_utf8(text);
             ::WriteFile(out, utf8.data(), static_cast<DWORD>(utf8.size()), &written, nullptr);
         }
-    }
-
-    std::wstring convert_all(const options &opts)
-    {
-        target_list targets = collect_targets(opts);
-        converted_info ci{};
-        for (const target &file : targets.files)
-        {
-            ci.total++;
-            ci.converted += convert_single_file(file.path);
-        }
-
-        std::wostringstream oss;
-        oss << L"Converted " << ci.converted << L"/" << ci.total << L" files";
-        auto message = oss.str();
-        print(message + L"\n");
-        return message;
     }
 
     std::string to_utf8(const std::wstring &text)
@@ -453,31 +436,6 @@ namespace wazzapp
             }
             ::Sleep(retry_delay_ms);
         }
-    }
-
-    int convert_single_file(const std::filesystem::path &path)
-    {
-        std::vector<std::uint8_t> data;
-        file_info info;
-        if (!read_file(path, data, info).empty())
-        {
-            return 0;
-        }
-
-        fix_result result = fix_jpeg(data);
-        if (result.status == fix_status::already_ok)
-        {
-            return 1;
-        }
-        if (result.status != fix_status::needs_fix)
-        {
-            return 0;
-        }
-        if (info.attributes & FILE_ATTRIBUTE_READONLY)
-        {
-            return 0;
-        }
-        return replace_file_contents(path, result.output, info).empty() ? 1 : 0;
     }
 
     bool is_console()

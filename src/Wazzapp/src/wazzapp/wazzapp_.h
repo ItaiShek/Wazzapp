@@ -10,12 +10,6 @@
 
 namespace wazzapp
 {
-    struct converted_info
-    {
-        int converted{};
-        int total{};
-    };
-
     enum class fix_status
     {
         needs_fix,
@@ -68,5 +62,20 @@ namespace wazzapp
 
     std::wstring describe_error(DWORD error);
     std::string to_utf8(const std::wstring &text);
-    int convert_single_file(const std::filesystem::path &path);
+    enum class outcome
+    {
+        fixed,
+        already_ok,
+        skipped, // named directly but not a JPEG
+        failed,
+    };
+
+    struct file_result
+    {
+        std::filesystem::path path;
+        outcome result{};
+        std::wstring reason; // filled for skipped and failed
+    };
+
+    file_result convert_single_file(const target &file);
 }

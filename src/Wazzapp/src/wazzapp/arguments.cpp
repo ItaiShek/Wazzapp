@@ -216,7 +216,10 @@ namespace wazzapp
                L"  --              Treat everything after this as a file or folder name.\n"
                L"\n"
                L"In folders, files ending in .jpg, .jpeg, .jpe or .jfif are checked.\n"
-               L"Files named directly are checked whatever their extension.\n";
+               L"Files named directly are checked whatever their extension.\n"
+               L"Images are fixed losslessly; files that are already OK are not changed.\n"
+               L"\n"
+               L"Exit codes: 0 = everything OK, 1 = some files failed, 2 = invalid arguments.\n";
     }
 
     target_list collect_targets(const options &opts)

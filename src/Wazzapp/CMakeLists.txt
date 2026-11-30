@@ -7,7 +7,7 @@ project(Wazzapp
         LANGUAGES C CXX)
 
 # source
-add_library(wazzapp_lib STATIC "src/wazzapp/wazzapp.cpp" "src/wazzapp/arguments.cpp")
+add_library(wazzapp_lib STATIC "src/wazzapp/wazzapp.cpp" "src/wazzapp/arguments.cpp" "src/wazzapp/report.cpp")
 target_include_directories(wazzapp_lib PUBLIC "include/wazzapp/")
 target_include_directories(wazzapp_lib PRIVATE "src/wazzapp/")
 target_compile_features(wazzapp_lib PUBLIC cxx_std_17)
