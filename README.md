@@ -9,7 +9,9 @@
 * [Description](#description)
 * [Installation](#installation)
 * [Usage](#usage)
+* [How it works](#how-it-works)
 * [Notes](#notes)
+* [Building](#building)
 * [Todo](#todo)
 
 # Description
@@ -18,9 +20,7 @@ When downloading an image from WhatsApp and opening it in Photoshop, you may enc
 
 ![Error](images/error.jpg "Photoshop error")
 
-Photoshop may have trouble opening WhatsApp images directly, possibly due to how these images are saved. It seems they're often compressed and stored in a format that's best suited for viewing on mobile devices and sharing over messaging apps.
-
-This software fixes it.
+Wazzapp fixes these images **losslessly**: the picture, its quality and its metadata (EXIF, orientation, color profile) stay exactly the same. Only the few bytes that Photoshop chokes on are removed.
 
 
 ## Installation
@@ -33,22 +33,72 @@ This software fixes it.
 
 ## Usage
 ### Context menu
-Right click inside/on a folder, or select multiple files.
+Right click inside or on a folder to fix the images in it, or select files and use **Send To → Wazzapp**.
+When it's done, a message box shows how many images were fixed and lists any files that failed, with the reason.
 
 ![Context menu](images/Demo.gif "Windows context menu")
 
 
 ### Console
 ```
-Wazzapp im1.jpg [im2.jpeg ...]
-or
-Wazzapp directory
+Wazzapp [options] <file or folder> [more files or folders...]
+
+Options:
+  -d, --depth N   How deep to look inside folders: 0 = only the folder
+                  itself, 1 = also its subfolders, and so on.
+                  Default: no limit.
+  -h, --help      Show this help.
+  --              Treat everything after this as a file or folder name.
 ```
 
+Examples:
+```
+Wazzapp "WhatsApp Image 2026-11-30 at 09.03.36.jpeg"
+Wazzapp C:\Downloads                      (the folder and all its subfolders)
+Wazzapp --depth 0 C:\Downloads            (only the folder itself)
+Wazzapp C:\Downloads C:\Desktop\photo.jpg (several folders and files at once)
+```
+
+In folders, files ending in `.jpg`, `.jpeg`, `.jpe` or `.jfif` are checked. Files named directly are checked whatever their extension.
+
+When run from a terminal, every fixed or failed file is printed. When started from Explorer, the result is shown in a message box instead.
+
+Exit codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | Everything OK |
+| 1 | One or more files failed (they are listed with the reason) |
+| 2 | Invalid arguments |
+
+
+## How it works
+
+A JPEG file is a sequence of segments: tables, metadata, and the compressed image data. Progressive WhatsApp JPEGs contain **empty Huffman table (DHT) segments**: `FF C4 00 02`, a table segment with no tables in it. Most programs ignore them, but Photoshop rejects them with the error above.
+
+Wazzapp removes these empty segments (and empty DQT segments, the same case for quantization tables). Every other byte of the file stays as it was, so:
+
+* the image is **not re-compressed**, and loses no quality;
+* EXIF data, orientation, color profiles and any other metadata are kept;
+* running Wazzapp again on the same file changes nothing.
+
+
 ## Notes
-* The only difference between the executables is that one displays the messages via messagebox, while the other does so via the console.
-* The only affected files are JPEG/JPG images, other files/directories will be skipped.
-* The identification of the JPEG format and conversion relies on the `stb` library. If you're facing false negatives with WhatsApp images, feel free to open an issue, and I'll look into changing it.
+* Files that don't need fixing are never touched, not even their dates.
+* Fixed files are written to a temporary file first and then swapped in, so a failure (full disk, crash, power loss) never leaves a half-written image. The original dates, attributes and permissions are kept.
+* Damaged JPEGs (for example, a file cut off during download) are reported and left unchanged.
+* If a file is still open in another program (for example, right after downloading it), Wazzapp retries for about a second before reporting it.
+* File names in any language work.
+
+
+## Building
+Requires CMake and Visual Studio 2022 (or the Build Tools):
+```
+cmake -S src/Wazzapp -B src/Wazzapp/build
+cmake --build src/Wazzapp/build --config Release
+```
+The executable is created at `src/Wazzapp/build/Release/Wazzapp.exe`. Wazzapp has no third-party dependencies.
+
 
 ## Todo
 [ ] Create a macOS version.
