@@ -4,18 +4,29 @@
 
 #include "wazzapp.h"
 
-// Exception messages are in the ANSI code page, not UTF-8.
-static std::wstring widen(const char *text)
+namespace
 {
-    int size = ::MultiByteToWideChar(CP_ACP, 0, text, -1, nullptr, 0);
-    if (size <= 1)
+    const std::wstring app_title = L"Wazzapp - Fix WhatsApp JPEG images for Photoshop";
+
+    // Exception messages are in the ANSI code page, not UTF-8.
+    std::wstring widen(const char *text)
     {
-        return {};
+        int size = ::MultiByteToWideChar(CP_ACP, 0, text, -1, nullptr, 0);
+        if (size <= 1)
+        {
+            return {};
+        }
+        std::wstring result(static_cast<size_t>(size), L'\0');
+        ::MultiByteToWideChar(CP_ACP, 0, text, -1, result.data(), size);
+        result.resize(static_cast<size_t>(size - 1));
+        return result;
     }
-    std::wstring result(static_cast<size_t>(size), L'\0');
-    ::MultiByteToWideChar(CP_ACP, 0, text, -1, result.data(), size);
-    result.resize(static_cast<size_t>(size - 1));
-    return result;
+
+    void report(const std::wstring &title, const std::wstring &message)
+    {
+        wazzapp::print(message + L"\n");
+        wazzapp::show_message(title, message);
+    }
 }
 
 // wmain, not main: main's arguments are converted to the ANSI code page, which
@@ -26,23 +37,28 @@ int wmain(int argc, wchar_t *argv[])
     {
         ::ShowWindow(::GetConsoleWindow(), SW_HIDE);
     }
-    if (argc < 2)
+
+    wazzapp::options options;
+    std::wstring error = wazzapp::parse_arguments(argc - 1, argv + 1, options);
+    if (argc < 2 || options.show_help)
     {
-        wazzapp::show_message(L"Wazzapp - Fix WhatsApp JPEG images for Photoshop", L"Add at least one JPEG file as an argument");
-        wazzapp::print_help();
+        report(app_title, wazzapp::help_text());
         return 0;
+    }
+    if (!error.empty())
+    {
+        report(app_title, L"Error: " + error + L"\n\n" + wazzapp::help_text());
+        return 2;
     }
 
     try
     {
-        auto message = wazzapp::convert_all(argc - 1, argv + 1);
+        auto message = wazzapp::convert_all(options);
         wazzapp::show_message(L"Wazzapp - Finished", message);
     }
     catch (const std::exception &e)
     {
-        std::wstring message = L"Unexpected error: " + widen(e.what());
-        wazzapp::print(message + L"\n");
-        wazzapp::show_message(L"Wazzapp - Error", message);
+        report(L"Wazzapp - Error", L"Unexpected error: " + widen(e.what()));
         return 1;
     }
 

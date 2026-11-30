@@ -199,24 +199,14 @@ namespace wazzapp
         }
     }
 
-    void print_help()
+    std::wstring convert_all(const options &opts)
     {
-        print(L"Wazzapp - Fix WhatsApp JPEG images for Photoshop\n\n"
-              L"Usage:\n"
-              L"\tWazzapp im1.jpg [im2.jpeg ...]\n"
-              L"\tWazzapp directory\n");
-    }
-
-    std::wstring convert_all(int argc, wchar_t *argv[])
-    {
+        target_list targets = collect_targets(opts);
         converted_info ci{};
-        if (argc == 1 && is_dir(argv[0]))
+        for (const target &file : targets.files)
         {
-            ci = convert_dir(argv[0]);
-        }
-        else
-        {
-            ci = convert_files(argc, argv);
+            ci.total++;
+            ci.converted += convert_single_file(file.path);
         }
 
         std::wostringstream oss;
@@ -237,16 +227,6 @@ namespace wazzapp
         std::string result(static_cast<size_t>(size), '\0');
         ::WideCharToMultiByte(CP_UTF8, 0, text.c_str(), length, result.data(), size, nullptr, nullptr);
         return result;
-    }
-
-    bool is_dir(const std::filesystem::path &path)
-    {
-        return std::filesystem::exists(path) && std::filesystem::is_directory(path);
-    }
-
-    bool is_file(const std::filesystem::path &path)
-    {
-        return std::filesystem::exists(path) && std::filesystem::is_regular_file(path);
     }
 
     namespace
@@ -286,44 +266,47 @@ namespace wazzapp
             return error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION ||
                    error == ERROR_UNABLE_TO_REMOVE_REPLACED;
         }
+    }
 
-        std::wstring describe_error(DWORD error)
+    std::wstring describe_error(DWORD error)
+    {
+        if (is_in_use_error(error))
         {
-            if (is_in_use_error(error))
-            {
-                return L"the file is in use by another program";
-            }
-            switch (error)
-            {
-            case ERROR_ACCESS_DENIED:
-                return L"access denied";
-            case ERROR_FILE_NOT_FOUND:
-            case ERROR_PATH_NOT_FOUND:
-                return L"the file was not found";
-            case ERROR_DISK_FULL:
-            case ERROR_HANDLE_DISK_FULL:
-                return L"the disk is full";
-            default:
-                break;
-            }
-
-            wchar_t *buffer = nullptr;
-            DWORD length = ::FormatMessageW(
-                FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-                nullptr, error, 0, reinterpret_cast<wchar_t *>(&buffer), 0, nullptr);
-            if (length == 0)
-            {
-                return L"Windows error " + std::to_wstring(error);
-            }
-            std::wstring text(buffer, length);
-            ::LocalFree(buffer);
-            while (!text.empty() && (text.back() == L'\n' || text.back() == L'\r' || text.back() == L'.'))
-            {
-                text.pop_back();
-            }
-            return text;
+            return L"the file is in use by another program";
+        }
+        switch (error)
+        {
+        case ERROR_ACCESS_DENIED:
+            return L"access denied";
+        case ERROR_FILE_NOT_FOUND:
+        case ERROR_PATH_NOT_FOUND:
+            return L"the file was not found";
+        case ERROR_DISK_FULL:
+        case ERROR_HANDLE_DISK_FULL:
+            return L"the disk is full";
+        default:
+            break;
         }
 
+        wchar_t *buffer = nullptr;
+        DWORD length = ::FormatMessageW(
+            FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+            nullptr, error, 0, reinterpret_cast<wchar_t *>(&buffer), 0, nullptr);
+        if (length == 0)
+        {
+            return L"Windows error " + std::to_wstring(error);
+        }
+        std::wstring text(buffer, length);
+        ::LocalFree(buffer);
+        while (!text.empty() && (text.back() == L'\n' || text.back() == L'\r' || text.back() == L'.'))
+        {
+            text.pop_back();
+        }
+        return text;
+    }
+
+    namespace
+    {
         HANDLE open_with_retry(const std::filesystem::path &path, DWORD access, DWORD share)
         {
             HANDLE handle = INVALID_HANDLE_VALUE;
@@ -495,36 +478,6 @@ namespace wazzapp
             return 0;
         }
         return replace_file_contents(path, result.output, info).empty() ? 1 : 0;
-    }
-
-    converted_info convert_dir(const std::filesystem::path &path)
-    {
-        converted_info ci{};
-        for (const auto &entry : std::filesystem::recursive_directory_iterator(path))
-        {
-            if (is_file(entry.path()))
-            {
-                ci.total++;
-                ci.converted += convert_single_file(entry.path());
-            }
-        }
-
-        return ci;
-    }
-
-    converted_info convert_files(int argc, wchar_t *argv[])
-    {
-        converted_info ci{};
-        for (int i = 0; i < argc; i++)
-        {
-            if (is_file(argv[i]))
-            {
-                ci.total++;
-                ci.converted += convert_single_file(argv[i]);
-            }
-        }
-
-        return ci;
     }
 
     bool is_console()

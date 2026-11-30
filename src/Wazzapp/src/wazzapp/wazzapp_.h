@@ -6,6 +6,8 @@
 #include <vector>
 #include <Windows.h>
 
+#include "wazzapp.h"
+
 namespace wazzapp
 {
     struct converted_info
@@ -44,10 +46,27 @@ namespace wazzapp
     std::wstring replace_file_contents(const std::filesystem::path &path, const std::vector<std::uint8_t> &data,
                                        const file_info &info);
 
+    struct target
+    {
+        std::filesystem::path path;
+        bool named_directly{}; // given on the command line, not found inside a folder
+    };
+
+    struct problem
+    {
+        std::filesystem::path path;
+        std::wstring reason;
+    };
+
+    struct target_list
+    {
+        std::vector<target> files;
+        std::vector<problem> problems;
+    };
+
+    target_list collect_targets(const options &opts);
+
+    std::wstring describe_error(DWORD error);
     std::string to_utf8(const std::wstring &text);
-    bool is_dir(const std::filesystem::path &path);
-    bool is_file(const std::filesystem::path &path);
-    converted_info convert_files(int argc, wchar_t *argv[]);
-    converted_info convert_dir(const std::filesystem::path &path);
     int convert_single_file(const std::filesystem::path &path);
 }
