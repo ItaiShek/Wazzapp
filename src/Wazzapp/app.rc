@@ -1,1 +1,34 @@
+#include <winver.h>
+#include "version.h"
+
 1 ICON "icon.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     WAZZAPP_VERSION_MAJOR, WAZZAPP_VERSION_MINOR, WAZZAPP_VERSION_PATCH, 0
+PRODUCTVERSION  WAZZAPP_VERSION_MAJOR, WAZZAPP_VERSION_MINOR, WAZZAPP_VERSION_PATCH, 0
+FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+FILEFLAGS       0
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        // 0409 = US English, 04B0 = Unicode code page
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "Itai Shek"
+            VALUE "FileDescription",  "Wazzapp - Fix WhatsApp JPEG images for Photoshop"
+            VALUE "FileVersion",      WAZZAPP_VERSION_STR
+            VALUE "InternalName",     "Wazzapp"
+            VALUE "LegalCopyright",   "Copyright (C) 2026 Itai Shek. AGPL-3.0"
+            VALUE "OriginalFilename", "Wazzapp.exe"
+            VALUE "ProductName",      "Wazzapp"
+            VALUE "ProductVersion",   WAZZAPP_VERSION_STR
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 0x04B0
+    END
+END
